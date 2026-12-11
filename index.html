@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess Arena — Play, Coach & Post-Game Inspection</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: #181715; color: #f1f1f1; min-height: 100vh; display: flex; flex-direction: column; }
+
+  .topbar { background: #211f1c; border-bottom: 1px solid #322f2b; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .brand-logo { font-size: 1.15rem; font-weight: 800; color: #fff; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+  .brand-logo span { color: #81b64c; }
+  .nav-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .nav-btn { background: #2d2a26; color: #ddd; border: 1px solid #3f3b36; padding: 7px 13px; border-radius: 7px; font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: 0.15s; }
+  .nav-btn:hover { background: #3a3631; color: #fff; }
+  .nav-btn.active { background: #81b64c; color: #14180e; border-color: #81b64c; }
+  .nav-btn.online-btn.active { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+  .nav-btn.coach-btn { border-color: #81b64c; color: #c7f29b; }
+
+  .home-view { width: 100%; max-width: 1060px; margin: 22px auto; padding: 0 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .lobby-card { background: #22201d; border: 1px solid #35312c; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+  .lobby-card h2 { font-size: 1.15rem; color: #fff; margin-bottom: 4px; }
+  .lobby-card p { font-size: 0.85rem; color: #b6b2ac; line-height: 1.4; }
+  .primary-action { background: #81b64c; color: #14180e; border: none; padding: 11px 14px; border-radius: 8px; font-weight: 800; font-size: 0.92rem; cursor: pointer; width: 100%; }
+  .primary-action:hover { background: #90c759; }
+  .blue-action { background: #3b82f6; color: #fff; }
+  .blue-action:hover { background: #4f8ff7; }
+  .secondary-action { background: #2e2b27; color: #eee; border: 1px solid #44403a; padding: 9px 12px; border-radius: 8px; font-weight: 700; font-size: 0.84rem; cursor: pointer; width: 100%; }
+  .secondary-action:hover { background: #3a3631; }
+
+  .coach-selector-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 6px; }
+  .coach-chip { background: #191816; border: 1px solid #35312c; border-radius: 8px; padding: 8px 10px; text-align: left; cursor: pointer; color: #e5e5e5; font-size: 0.8rem; font-weight: 700; transition: 0.15s; }
+  .coach-chip:hover { border-color: #81b64c; }
+  .coach-chip.selected { border-color: #81b64c; background: #26311d; color: #b8ea83; }
+  .coach-chip small { display: block; font-weight: 500; color: #9c9790; font-size: 0.7rem; margin-top: 2px; }
+
+  .workspace { width: 100%; max-width: 1060px; margin: 14px auto; padding: 0 16px; display: none; gap: 18px; align-items: flex-start; justify-content: center; flex-wrap: wrap; }
+  .workspace.active { display: flex; }
+
+  .board-column { display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 300px; max-width: 470px; }
+  .player-bar { width: 100%; background: #22201d; border: 1px solid #34302b; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; font-size: 0.86rem; }
+  .player-bar.bottom-bar { margin-top: 8px; margin-bottom: 0; }
+  .p-left { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .rating-pill { background: #312e2a; color: #d6d2cc; padding: 2px 7px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; }
+
+  .game-row { display: flex; align-items: stretch; gap: 8px; width: 100%; }
+  .eval-bar { width: 20px; background: #262421; border: 1px solid #3a3732; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; position: relative; }
+  .eval-white { background: #f2f2f2; width: 100%; height: 50%; transition: height 0.3s ease; }
+
+  .board-box { position: relative; flex: 1; aspect-ratio: 1 / 1; }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 100%; height: 100%; border: 2px solid #3a3732; border-radius: 4px; overflow: hidden; user-select: none; touch-action: manipulation; }
+  .arrow-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .sq { display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; padding: 6%; }
+  .light { background: #e8dec8; }
+  .dark { background: #6f9654; }
+  .selected { background: #f5f06c !important; }
+  .last-move { background: rgba(245, 240, 108, 0.5) !important; }
+  .legal-dot::after { content: ""; width: 26%; height: 26%; background: rgba(0,0,0,0.22); border-radius: 50%; position: absolute; }
+  .legal-cap::after { content: ""; width: 80%; height: 80%; border: 4px solid rgba(0,0,0,0.24); border-radius: 50%; position: absolute; }
+  .piece-svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+
+  .sq-mark-img {
+    position: absolute;
+    top: -6%;
+    right: -6%;
+    width: 44%;
+    height: 44%;
+    z-index: 6;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,0.65));
+  }
+
+  .board-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 10px; width: 100%; }
+
+  .side-column { flex: 1; min-width: 290px; max-width: 460px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: #22201d; border: 1px solid #34302b; border-radius: 10px; padding: 13px 15px; }
+  .card-title { font-size: 0.9rem; font-weight: 800; color: #fff; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+
+  .rank-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+  }
+  .rank-badge img.badge-icon-img {
+    width: 18px;
+    height: 18px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .rk-spectacular {
+    background: linear-gradient(135deg, #ffd54f, #f59e0b, #d97706);
+    color: #1b1200;
+    border: 1px solid #fff3b0;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
+    padding: 4px 12px;
+    font-size: 0.85rem;
+  }
+  .rk-genius { background: #06b6d4; color: #062026; }
+  .rk-excellent { background: #10b981; color: #052319; }
+  .rk-very-good { background: #22c55e; color: #072611; }
+  .rk-great { background: #3b82f6; color: #fff; }
+  .rk-good { background: #65a30d; color: #fff; }
+  .rk-played-before { background: #7c3aed; color: #fff; }
+  .rk-mid { background: #6b7280; color: #fff; }
+  .rk-miss { background: #ea580c; color: #fff; }
+  .rk-mistake { background: #f97316; color: #fff; }
+  .rk-bad { background: #dc2626; color: #fff; }
+  .rk-blunder { background: #991b1b; color: #fecaca; }
+
+  .mark-legend {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .mark-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #181715;
+    border: 1px solid #2e2b27;
+    border-radius: 6px;
+    padding: 4px 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #e4e1db;
+  }
+  .mark-legend-item img {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+
+  .inspection-box { background: #191816; border: 1px solid #35312c; border-radius: 8px; padding: 11px; margin-top: 8px; }
+  .inspection-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .inspection-text { font-size: 0.86rem; color: #e2dfd9; line-height: 1.42; }
+  .step-controls { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+
+  .moves-table { max-height: 170px; overflow-y: auto; background: #181715; border: 1px solid #302d28; border-radius: 6px; padding: 7px; font-family: monospace; font-size: 0.83rem; }
+  .move-row { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 6px; padding: 3px 4px; border-radius: 4px; align-items: center; }
+  .move-row:hover { background: #252320; }
+  .m-clickable { cursor: pointer; padding: 2px 5px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px; }
+  .m-clickable:hover { background: #34312c; }
+  .m-active { background: #3a4a2a !important; color: #c7f29b; font-weight: 700; }
+  .m-mini-img { width: 14px; height: 14px; vertical-align: middle; }
+
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 120; padding: 14px; }
+  .modal-bg.open { display: flex; }
+  .modal-box { background: #211f1c; border: 1px solid #3e3a34; border-radius: 12px; width: 100%; max-width: 720px; max-height: 86vh; overflow-y: auto; padding: 18px; }
+  .promo-box { max-width: 380px; text-align: center; }
+  .promo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+  .promo-choice {
+    background: #2b2824;
+    border: 2px solid #44403a;
+    border-radius: 10px;
+    padding: 8px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+  .promo-choice:hover { border-color: #81b64c; background: #35312c; }
+  .modal-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .tier-lbl { font-size: 0.8rem; font-weight: 800; color: #81b64c; text-transform: uppercase; margin: 12px 0 6px; }
+  .bot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+  .bot-item { background: #2a2723; border: 1px solid #3c3832; border-radius: 8px; padding: 9px; cursor: pointer; }
+  .bot-item:hover { border-color: #81b64c; background: #332f2a; }
+  .bot-item.boss { border: 2px solid #f59e0b; background: #2d2212; grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand-logo" id="brandLogo">♟️ Chess<span>Arena</span></div>
+  <div class="nav-group">
+    <button type="button" class="nav-btn active" id="nav-home">Home</button>
+    <button type="button" class="nav-btn online-btn" id="nav-online">🌐 Play Online</button>
+    <button type="button" class="nav-btn coach-btn" id="nav-play-coach">🎓 Play With Coach</button>
+    <button type="button" class="nav-btn" id="nav-bots">🤖 Bots (22)</button>
+    <button type="button" class="nav-btn" id="nav-inspect">🔍 Post-Game Inspection</button>
+  </div>
+</div>
+
+<div class="home-view" id="homeView">
+  <div class="lobby-card">
+    <div>
+      <h2>🌐 Play Online</h2>
+      <p>Search for a live opponent on the party queue. If no real person is online right now, an online bot steps in and responds in about 3–4 seconds.</p>
+    </div>
+    <button type="button" class="primary-action blue-action" id="btnFindOnline">Find Match Now</button>
+  </div>
+
+  <div class="lobby-card">
+    <div>
+      <h2>🎓 Choose Post-Game Coach</h2>
+      <p>Pick your coach, click <b>Play With Coach</b>, and get move marks right as you play plus full post-game inspection.</p>
+      <div class="coach-selector-grid" id="coachGrid"></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:7px;">
+      <button type="button" class="primary-action" id="btnPlayWithCoach">🎓 Play With Coach</button>
+      <button type="button" class="secondary-action" id="btnStartCoachGame">Play Game & Inspect After</button>
+    </div>
+  </div>
+
+  <div class="lobby-card">
+    <div>
+      <h2>🤖 Bot Ladder & GM LionTeeth</h2>
+      <p>Challenge 3 bots in Beginner in Chess, Beginner, Average, Advanced, Master, Skilled Master, and IM—or face <b>GM LionTeeth</b> at the top.</p>
+    </div>
+    <button type="button" class="secondary-action" id="btnOpenBotsLobby">Open All 22 Bots</button>
+  </div>
+</div>
+
+<div class="workspace" id="workspace">
+  <div class="board-column">
+    <div class="player-bar">
+      <div class="p-left"><span id="oppIcon">🤖</span> <span id="oppLabel">Opponent</span></div>
+      <span class="rating-pill" id="oppRating">1500</span>
+    </div>
+
+    <div class="game-row">
+      <div class="eval-bar" id="evalBar" style="display:none;">
+        <div class="eval-white" id="evalWhite" style="height:50%;"></div>
+      </div>
+      <div class="board-box">
+        <div class="board" id="board"></div>
+        <svg class="arrow-svg" id="arrowSvg" viewBox="0 0 800 800"></svg>
+      </div>
+    </div>
+
+    <div class="player-bar bottom-bar">
+      <div class="p-left"><span>🧑</span> <span>You</span></div>
+      <span class="rating-pill" id="statusPill">Your Turn</span>
+    </div>
+
+    <div class="board-actions">
+      <button type="button" class="nav-btn" id="btnNewWhite">New Game (White)</button>
+      <button type="button" class="nav-btn" id="btnNewBlack">New Game (Black)</button>
+      <button type="button" class="nav-btn coach-btn" id="btnBoardPlayCoach">🎓 Play With Coach</button>
+      <button type="button" class="nav-btn" id="btnInspectNow">🔍 Inspect Game Now</button>
+    </div>
+  </div>
+
+  <div class="side-column">
+    <div class="card">
+      <div class="card-title">
+        <span>🔍 Move Marks & Post-Game Inspection</span>
+        <span id="activeCoachTag" style="font-size:0.78rem; color:#81b64c;">Coach: Lion Teeth</span>
+      </div>
+      <p style="font-size:0.82rem; color:#b5b0a8;" id="inspectionIntro">Every move gets a mark icon on the board and in inspection—step through moves anytime.</p>
+
+      <div class="inspection-box" id="inspectionBox">
+        <div class="inspection-top">
+          <span id="inspMoveTitle" style="font-weight:800; font-size:0.88rem;">Start Position</span>
+          <span id="inspRankBadge"></span>
+        </div>
+        <div class="inspection-text" id="inspComment">Make a move to see its mark image, or click Inspect Game Now.</div>
+        <div class="step-controls">
+          <button type="button" class="nav-btn" id="btnPrevMove">◀ Prev Move</button>
+          <button type="button" class="nav-btn" id="btnNextMove">Next Move ▶</button>
+          <button type="button" class="nav-btn" id="btnAnalyzeAll">⚡ Analyze All Moves</button>
+        </div>
+      </div>
+
+      <div class="mark-legend" id="markLegend"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>📜 Moves</span>
+        <span id="openingName" style="font-size:0.76rem; color:#9c9790;">Standard Start</span>
+      </div>
+      <div class="moves-table" id="movesTable"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Promotion Choice Modal: Bishop, Knight, Rook, Queen -->
+<div class="modal-bg" id="promoModal">
+  <div class="modal-box promo-box">
+    <h3>Choose Promotion Piece</h3>
+    <p style="font-size:0.82rem;color:#b6b2ac;margin-top:4px;">Select Bishop, Knight, Rook, or Queen:</p>
+    <div class="promo-grid" id="promoChoices"></div>
+  </div>
+</div>
+
+<!-- Bot Selection Modal -->
+<div class="modal-bg" id="botModal">
+  <div class="modal-box">
+    <div class="modal-hdr">
+      <h2>Choose Opponent (22 Bots + GM LionTeeth)</h2>
+      <button type="button" class="nav-btn" id="btnCloseBots">Close</button>
+    </div>
+    <div id="botModalContent"></div>
+  </div>
+</div>
+
+<script>
+const COACHES = [
+  { id: "lion_teeth", name: "Lion Teeth", style: "🦁 Apex Predator Coach", voice: "Lion Teeth inspects your tactics like a hungry lion—pointing out sharp strikes, missed traps, and how to press a winning edge." },
+  { id: "hikaru", name: "Hikaru Nakamura", style: "⚡ Fast Tactical Coach", voice: "Hikaru reviews your speed and initiative: 'Look how fast that tactic opens up—if you keep the tempo, chat goes wild.'" },
+  { id: "magnus", name: "Magnus Carlsen", style: "👑 Endgame & Precision Coach", voice: "Magnus breaks down your endgame technique and small positional edges: 'No need to force everything—keep the pressure and grind it out.'" },
+  { id: "levy", name: "Levy Rozman", style: "🔥 High-Energy Coach", voice: "Levy reviews your game with punchy honesty: 'Wait a second! Look at this move right here—you either completely missed this or set a sneaky trap!'" },
+  { id: "stockfish", name: "Stockfish", style: "🖥️ Pure Engine Coach", voice: "Stockfish gives cold, exact centipawn evaluation and optimal lines without emotion." },
+  { id: "anna_pia", name: "Anna & Pia Cramling", style: "♟️ Twin GM/WGM Coach", voice: "Anna and Pia review together—balancing classic positional principles, pawn structure, and practical tournament habits." }
+];
+
+let selectedCoach = COACHES[0];
+
+const MOVE_RANK_SPECS = [
+  { key: "spectacular", label: "Spectacular", cls: "rk-spectacular", bg: "#f59e0b", fg: "#1b1200", glyph: "!!!" },
+  { key: "genius", label: "Genius", cls: "rk-genius", bg: "#06b6d4", fg: "#042026", glyph: "✦" },
+  { key: "excellent", label: "Excellent", cls: "rk-excellent", bg: "#10b981", fg: "#052319", glyph: "★" },
+  { key: "very-good", label: "Very Good", cls: "rk-very-good", bg: "#22c55e", fg: "#072611", glyph: "↑" },
+  { key: "great", label: "Great", cls: "rk-great", bg: "#3b82f6", fg: "#ffffff", glyph: "!" },
+  { key: "good", label: "Good", cls: "rk-good", bg: "#65a30d", fg: "#ffffff", glyph: "+" },
+  { key: "played-before", label: "Played before", cls: "rk-played-before", bg: "#7c3aed", fg: "#ffffff", glyph: "📖" },
+  { key: "mid", label: "Mid", cls: "rk-mid", bg: "#6b7280", fg: "#ffffff", glyph: "–" },
+  { key: "miss", label: "Miss", cls: "rk-miss", bg: "#ea580c", fg: "#ffffff", glyph: "◎" },
+  { key: "mistake", label: "Mistake", cls: "rk-mistake", bg: "#f97316", fg: "#ffffff", glyph: "?" },
+  { key: "bad", label: "Bad", cls: "rk-bad", bg: "#dc2626", fg: "#ffffff", glyph: "×" },
+  { key: "blunder", label: "Blunder", cls: "rk-blunder", bg: "#991b1b", fg: "#fecaca", glyph: "??" }
+];
+
+const RANK_BY_LABEL = Object.fromEntries(MOVE_RANK_SPECS.map(r => [r.label, r]));
+
+function getMoveMarkImageDataUri(rankSpec) {
+  const r = rankSpec || MOVE_RANK_SPECS[7];
+  const g = String(r.glyph);
+  const fontSize = g.length >= 3 ? 20 : (g.length === 2 ? 24 : 30);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="28" fill="${r.bg}" stroke="#141311" stroke-width="4"/>
+    <circle cx="32" cy="32" r="24" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.5"/>
+    <text x="32" y="42" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="${fontSize}" fill="${r.fg}">${g}</text>
+  </svg>`;
+  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+}
+
+function renderRankBadgeHTML(rankSpec) {
+  if (!rankSpec) return "";
+  const src = getMoveMarkImageDataUri(rankSpec);
+  return `<span class="rank-badge ${rankSpec.cls}"><img class="badge-icon-img" src="${src}" alt="${rankSpec.label}">${rankSpec.label}</span>`;
+}
+
+function initMarkLegend() {
+  const el = document.getElementById("markLegend");
+  if (!el) return;
+  el.innerHTML = MOVE_RANK_SPECS.map(spec => {
+    const src = getMoveMarkImageDataUri(spec);
+    return `<div class="mark-legend-item"><img src="${src}" alt="${spec.label}"><span>${spec.label}</span></div>`;
+  }).join("");
+}
+
+const BOT_TIERS = [
+  { tier: "Beginner in Chess", bots: [
+    { name: "Sprout", elo: 220, icon: "🌱", depth: 1, blunder: 0.70 },
+    { name: "Pebble", elo: 320, icon: "🪨", depth: 1, blunder: 0.58 },
+    { name: "Wobble", elo: 420, icon: "🐣", depth: 1, blunder: 0.45 }
+  ]},
+  { tier: "Beginner", bots: [
+    { name: "Bramble", elo: 580, icon: "🌿", depth: 1, blunder: 0.30 },
+    { name: "Pippa", elo: 700, icon: "🐾", depth: 2, blunder: 0.32 },
+    { name: "Jasper", elo: 820, icon: "🦊", depth: 2, blunder: 0.22 }
+  ]},
+  { tier: "Average", bots: [
+    { name: "Rowan", elo: 1050, icon: "🛡️", depth: 2, blunder: 0.14 },
+    { name: "Talia", elo: 1200, icon: "🎯", depth: 2, blunder: 0.08 },
+    { name: "Koda", elo: 1350, icon: "⚡", depth: 2, blunder: 0.16 }
+  ]},
+  { tier: "Advanced", bots: [
+    { name: "Soren", elo: 1550, icon: "🦅", depth: 2, blunder: 0.09 },
+    { name: "Freya", elo: 1700, icon: "🌊", depth: 2, blunder: 0.05 },
+    { name: "Darius", elo: 1850, icon: "🔥", depth: 2, blunder: 0.02 }
+  ]},
+  { tier: "Master", bots: [
+    { name: "Aurelia", elo: 2050, icon: "🏅", depth: 2, blunder: 0.0 },
+    { name: "Kieran", elo: 2150, icon: "⚔️", depth: 3, blunder: 0.05 },
+    { name: "Valeria", elo: 2220, icon: "🏛️", depth: 3, blunder: 0.03 }
+  ]},
+  { tier: "Skilled Master", bots: [
+    { name: "Magnar", elo: 2300, icon: "🐺", depth: 3, blunder: 0.02 },
+    { name: "Celeste", elo: 2360, icon: "💎", depth: 3, blunder: 0.01 },
+    { name: "Orion", elo: 2420, icon: "🌌", depth: 3, blunder: 0.0 }
+  ]},
+  { tier: "IM", bots: [
+    { name: "IM Tariq", elo: 2480, icon: "🎖️", depth: 3, blunder: 0.0 },
+    { name: "IM Ingrid", elo: 2530, icon: "❄️", depth: 3, blunder: 0.0 },
+    { name: "IM Mateo", elo: 2580, icon: "🏹", depth: 3, blunder: 0.0 }
+  ]},
+  { tier: "GM", bots: [
+    { name: "LionTeeth", elo: 2880, icon: "🦁", depth: 3, blunder: 0.0, isGM: true }
+  ]}
+];
+
+const RANDOM_ONLINE_NAMES = [
+  "nordic_knight99", "tactical_fox", "copenhagen_rook", "quiet_bishop_x",
+  "midnight_pawn", "swedish_endgame", "ember_queen7", "river_castle",
+  "quick_skewer", "velvet_hourse", "baltic_blitz", "cloud_pin_24"
+];
+
+const FAMOUS_OPENING_SEQUENCES = new Set([
+  "e2e4", "e2e4 e7e5", "e2e4 e7e5 g1f3", "e2e4 e7e5 g1f3 b8c6",
+  "e2e4 e7e5 g1f3 b8c6 f1b5", "e2e4 e7e5 g1f3 b8c6 f1c4",
+  "e2e4 c7c5", "e2e4 e7e6", "e2e4 c7c6",
+  "d2d4", "d2d4 d7d5", "d2d4 d7d5 c2c4", "d2d4 g8f6", "c2c4", "g1f3"
+]);
+
+const VAL = { P:100, N:320, B:330, R:500, Q:900, K:20000, p:-100, n:-320, b:-330, r:-500, q:-900, k:-20000 };
+
+function getPieceSVG(piece) {
+  if (!piece) return "";
+  const isW = piece === piece.toUpperCase();
+  const fill = isW ? "#ffffff" : "#1c1b18";
+  const stroke = isW ? "#181715" : "#f5f2eb";
+  const t = piece.toUpperCase();
+
+  let body = "";
+  if (t === "P") {
+    body = `
+      <circle cx="50" cy="30" r="14" fill="${fill}" stroke="${stroke}" stroke-width="4.5"/>
+      <path d="M36 47 C38 42, 62 42, 64 47 L71 75 L29 75 Z" fill="${fill}" stroke="${stroke}" stroke-width="4.5" stroke-linejoin="round"/>
+    `;
+  } else if (t === "R") {
+    body = `
+      <path d="M26 20 H36 V29 H45 V20 H55 V29 H64 V20 H74 V38 L66 44 L68 74 H32 L34 44 L26 38 Z" fill="${fill}" stroke="${stroke}" stroke-width="4.5" stroke-linejoin="round"/>
+    `;
+  } else if (t === "N") {
+    body = `
+      <path d="M28 75 C28 56, 33 43, 44 35 L40 25 L50 28 C55 21, 63 19, 68 23 C75 29, 76 42, 68 52 C63 58, 63 66, 68 75 Z" fill="${fill}" stroke="${stroke}" stroke-width="4.5" stroke-linejoin="round"/>
+      <circle cx="58" cy="31" r="3.2" fill="${stroke}"/>
+    `;
+  } else if (t === "B") {
+    body = `
+      <circle cx="50" cy="17" r="6" fill="${fill}" stroke="${stroke}" stroke-width="4"/>
+      <path d="M50 24 C34 34, 32 54, 38 74 H62 C68 54, 66 34, 50 24 Z" fill="${fill}" stroke="${stroke}" stroke-width="4.5" stroke-linejoin="round"/>
+      <line x1="42" y1="48" x2="58" y2="48" stroke="${stroke}" stroke-width="4" stroke-linecap="round"/>
+    `;
+  } else if (t === "Q") {
+    body = `
+      <circle cx="22" cy="28" r="5" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>
+      <circle cx="36" cy="21" r="5" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>
+      <circle cx="50" cy="18" r="5.5" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>
+      <circle cx="64" cy="21" r="5" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>
+      <circle cx="78" cy="28" r="5" fill="${fill}" stroke="${stroke}" stroke-width="3.5"/>
+      <path d="M25 32 L35 50 L50 26 L65 50 L75 32 L68 75 H32 Z" fill="${fill}" stroke="${stroke}" stroke-width="4.5" stroke-linejoin="round"/>
+    `;
+  } else if (t === "K") {
+    body = `
+      <line x1="50" y1="12" x2="50" y2="28" stroke="${stroke}" stroke-width="4.5" stroke-linecap="round"/>
+      <line x1="42" y1="20" x2="58" y2="20" stroke="${stroke}" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M34 75 L30 42 C30 33, 41 30, 50 36 C59 30, 70 33, 70 42 L66 75 Z" fill="${fill}" stroke="${stroke}" stroke-width="4.5" stroke-linejoin="round"/>
+    `;
+  }
+
+  return `<svg class="piece-svg" viewBox="0 0 100 100" aria-hidden="true">${body}<rect x="22" y="76" width="56" height="9" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="4"/></svg>`;
+}
+
+let board = [], turn = 'w', playerSide = 'w', selectedSq = -1;
+let legalCache = [], lastMove = null, castling = {K:true,Q:true,k:true,q:true}, epSq = -1;
+let moveHistory = [];
+let gameFinished = false;
+let inspectionActive = false;
+let inspectionIndex = -1;
+let moveRatings = [];
+let pendingPromoMoves = null;
+let botTimerId = null;
+let currentOpponent = { name: "LionTeeth", elo: 2880, icon: "🦁", depth: 2, blunder: 0.0, isOnline: false };
+
+function isWhite(p) { return Boolean(p) && p === p.toUpperCase(); }
+function isBlack(p) { return Boolean(p) && p === p.toLowerCase(); }
+function sameSide(p, s) { return s === 'w' ? isWhite(p) : isBlack(p); }
+function sqName(sq) { return String.fromCharCode(97 + (sq % 8)) + (8 - Math.floor(sq / 8)); }
+
+function clearBotTimer() {
+  if (botTimerId) {
+    clearTimeout(botTimerId);
+    botTimerId = null;
+  }
+}
+
+function getBotDelayMs() {
+  if (currentOpponent.isOnline) {
+    // Online bots respond in 3 to 4 seconds (3000 to 4000 ms)
+    return Math.round(3000 + Math.random() * 1000);
+  }
+  return 220;
+}
+
+function scheduleBotMove() {
+  clearBotTimer();
+  if (gameFinished || inspectionActive || pendingPromoMoves || turn === playerSide) return;
+  updateStatusPill();
+  botTimerId = setTimeout(() => {
+    botTimerId = null;
+    botMove();
+  }, getBotDelayMs());
+}
+
+function initCoachesUI() {
+  const grid = document.getElementById('coachGrid');
+  grid.innerHTML = '';
+  COACHES.forEach(c => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'coach-chip' + (c.id === selectedCoach.id ? ' selected' : '');
+    btn.innerHTML = `${c.name}<small>${c.style}</small>`;
+    btn.addEventListener('click', () => {
+      selectedCoach = c;
+      document.getElementById('activeCoachTag').textContent = `Coach: ${c.name}`;
+      initCoachesUI();
+    });
+    grid.appendChild(btn);
+  });
+}
+
+function initBotsUI() {
+  const wrap = document.getElementById('botModalContent');
+  wrap.innerHTML = '';
+  BOT_TIERS.forEach(group => {
+    const tDiv = document.createElement('div');
+    tDiv.className = 'tier-lbl';
+    tDiv.textContent = group.tier;
+    wrap.appendChild(tDiv);
+
+    const gDiv = document.createElement('div');
+    gDiv.className = 'bot-grid';
+    group.bots.forEach(b => {
+      const item = document.createElement('div');
+      item.className = 'bot-item' + (b.isGM ? ' boss' : '');
+      item.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;"><strong>${b.icon} ${b.name}</strong><span class="rating-pill">${b.elo}</span></div>`;
+      item.addEventListener('click', () => {
+        closeBotModal();
+        startGameVsBot(b);
+      });
+      gDiv.appendChild(item);
+    });
+    wrap.appendChild(gDiv);
+  });
+}
+
+function showHome() {
+  clearBotTimer();
+  closePromoModal();
+  document.getElementById('homeView').style.display = 'grid';
+  document.getElementById('workspace').classList.remove('active');
+  setTopNav('nav-home');
+}
+
+function showWorkspace() {
+  document.getElementById('homeView').style.display = 'none';
+  document.getElementById('workspace').classList.add('active');
+  if (!board.length) {
+    newBoard('w');
+  }
+}
+
+function setTopNav(id) {
+  ['nav-home', 'nav-online', 'nav-play-coach', 'nav-bots', 'nav-inspect'].forEach(k => {
+    const el = document.getElementById(k);
+    if (el) el.classList.remove('active');
+  });
+  const activeEl = document.getElementById(id);
+  if (activeEl) activeEl.classList.add('active');
+}
+
+function openBotModal() { document.getElementById('botModal').classList.add('open'); }
+function closeBotModal() { document.getElementById('botModal').classList.remove('open'); }
+
+function openPromoModal(promoMoves, side) {
+  pendingPromoMoves = promoMoves;
+  const container = document.getElementById("promoChoices");
+  container.innerHTML = "";
+  const options = [
+    { role: "B", label: "Bishop" },
+    { role: "N", label: "Knight" },
+    { role: "R", label: "Rook" },
+    { role: "Q", label: "Queen" }
+  ];
+  options.forEach(opt => {
+    const pieceCode = side === "w" ? opt.role : opt.role.toLowerCase();
+    const matched = promoMoves.find(m => m.promo === pieceCode) || promoMoves[0];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "promo-choice";
+    btn.innerHTML = `<div style="width:48px;height:48px;">${getPieceSVG(pieceCode)}</div><span>${opt.label}</span>`;
+    btn.addEventListener("click", () => {
+      closePromoModal();
+      commitMove(matched);
+    });
+    container.appendChild(btn);
+  });
+  document.getElementById("promoModal").classList.add("open");
+}
+
+function closePromoModal() {
+  pendingPromoMoves = null;
+  const el = document.getElementById("promoModal");
+  if (el) el.classList.remove("open");
+}
+
+function startPlayWithCoach() {
+  clearBotTimer();
+  showWorkspace();
+  setTopNav('nav-play-coach');
+  currentOpponent = {
+    name: `${selectedCoach.name} (Sparring)`,
+    elo: 1800,
+    icon: "🎓",
+    depth: 2,
+    blunder: 0.10,
+    isOnline: false
+  };
+  document.getElementById('oppIcon').textContent = "🎓";
+  document.getElementById('oppLabel').textContent = `${selectedCoach.name} — Coach Mode`;
+  document.getElementById('oppRating').textContent = 1800;
+  newBoard('w');
+  document.getElementById('inspComment').textContent = `${selectedCoach.name}: "${selectedCoach.voice}"`;
+}
+
+function startOnlineSearch() {
+  clearBotTimer();
+  showWorkspace();
+  setTopNav('nav-online');
+  const randomName = RANDOM_ONLINE_NAMES[Math.floor(Math.random() * RANDOM_ONLINE_NAMES.length)];
+  const randomElo = 650 + Math.floor(Math.random() * 1450);
+  currentOpponent = {
+    name: randomName,
+    elo: randomElo,
+    icon: "🌐",
+    depth: 2,
+    blunder: randomElo > 1500 ? 0.12 : 0.30,
+    isOnline: true
+  };
+  document.getElementById('oppIcon').textContent = "🌐";
+  document.getElementById('oppLabel').textContent = `${randomName} (Searching party...)`;
+  document.getElementById('oppRating').textContent = randomElo;
+
+  newBoard('w');
+  document.getElementById('inspComment').textContent = "Searching for an open party... Paired with an online bot (responds in ~3–4 seconds).";
+  setTimeout(() => {
+    if (currentOpponent.isOnline) {
+      document.getElementById('oppLabel').textContent = randomName;
+    }
+  }, 900);
+}
+
+function startGameVsBot(bot) {
+  clearBotTimer();
+  currentOpponent = { ...bot, depth: Math.min(bot.depth || 2, 3), isOnline: false };
+  showWorkspace();
+  setTopNav('nav-bots');
+  document.getElementById('oppIcon').textContent = bot.icon;
+  document.getElementById('oppLabel').textContent = bot.name;
+  document.getElementById('oppRating').textContent = bot.elo;
+  newBoard('w');
+}
+
+function clonePos() {
+  return { board: [...board], turn, castling: {...castling}, epSq, lastMove };
+}
+
+function loadPos(pos) {
+  board = [...pos.board];
+  turn = pos.turn;
+  castling = {...pos.castling};
+  epSq = pos.epSq;
+  lastMove = pos.lastMove;
+}
+
+function newBoard(side) {
+  clearBotTimer();
+  closePromoModal();
+  playerSide = side;
+  board = [
+    'r','n','b','q','k','b','n','r',
+    'p','p','p','p','p','p','p','p',
+    '','','','','','','','',
+    '','','','','','','','',
+    '','','','','','','','',
+    '','','','','','','','',
+    'P','P','P','P','P','P','P','P',
+    'R','N','B','Q','K','B','N','R'
+  ];
+  turn = 'w';
+  selectedSq = -1;
+  lastMove = null;
+  castling = {K:true,Q:true,k:true,q:true};
+  epSq = -1;
+  moveHistory = [];
+  moveRatings = [];
+  gameFinished = false;
+  inspectionActive = false;
+  inspectionIndex = -1;
+  document.getElementById('evalBar').style.display = 'none';
+  document.getElementById('arrowSvg').innerHTML = '';
+  document.getElementById('inspMoveTitle').textContent = "Game In Progress";
+  document.getElementById('inspRankBadge').innerHTML = "";
+  document.getElementById('inspComment').textContent = `Every move gets a mark icon right as it happens. Coach: ${selectedCoach.name}.`;
+  renderMovesTable();
+  renderBoard();
+  updateStatusPill();
+  if (playerSide === 'b') {
+    scheduleBotMove();
+  }
+}
+
+function isAttacked(sq, bySide) {
+  const r = Math.floor(sq / 8), c = sq % 8;
+  const pDir = bySide === 'w' ? 1 : -1;
+  const pChar = bySide === 'w' ? 'P' : 'p';
+  if (r + pDir >= 0 && r + pDir < 8) {
+    if (c > 0 && board[(r+pDir)*8 + c - 1] === pChar) return true;
+    if (c < 7 && board[(r+pDir)*8 + c + 1] === pChar) return true;
+  }
+  const kn = bySide === 'w' ? 'N' : 'n';
+  for (const [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+    const nr = r+dr, nc = c+dc;
+    if (nr>=0 && nr<8 && nc>=0 && nc<8 && board[nr*8+nc] === kn) return true;
+  }
+  const kg = bySide === 'w' ? 'K' : 'k';
+  for (let dr=-1; dr<=1; dr++) for (let dc=-1; dc<=1; dc++) {
+    if (!dr && !dc) continue;
+    const nr = r+dr, nc = c+dc;
+    if (nr>=0 && nr<8 && nc>=0 && nc<8 && board[nr*8+nc] === kg) return true;
+  }
+  const rq = bySide === 'w' ? ['R','Q'] : ['r','q'];
+  for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+    let nr = r+dr, nc = c+dc;
+    while (nr>=0 && nr<8 && nc>=0 && nc<8) {
+      const p = board[nr*8+nc];
+      if (p) { if (rq.includes(p)) return true; break; }
+      nr+=dr; nc+=dc;
+    }
+  }
+  const bq = bySide === 'w' ? ['B','Q'] : ['b','q'];
+  for (const [dr,dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+    let nr = r+dr, nc = c+dc;
+    while (nr>=0 && nr<8 && nc>=0 && nc<8) {
+      const p = board[nr*8+nc];
+      if (p) { if (bq.includes(p)) return true; break; }
+      nr+=dr; nc+=dc;
+    }
+  }
+  return false;
+}
+
+function inCheck(side) {
+  const kSq = board.indexOf(side === 'w' ? 'K' : 'k');
+  return kSq >= 0 && isAttacked(kSq, side === 'w' ? 'b' : 'w');
+}
+
+function genPseudoMoves() {
+  const moves = [];
+  const enemy = turn === 'w' ? 'b' : 'w';
+  for (let sq = 0; sq < 64; sq++) {
+    const p = board[sq];
+    if (!sameSide(p, turn)) continue;
+    const r = Math.floor(sq / 8), c = sq % 8;
+    const t = p.toUpperCase();
+    if (t === 'P') {
+      const dir = turn === 'w' ? -1 : 1;
+      const sr = turn === 'w' ? 6 : 1;
+      const pr = turn === 'w' ? 0 : 7;
+      const nr = r + dir;
+      if (nr>=0 && nr<8 && !board[nr*8+c]) {
+        if (nr === pr) {
+          for (const prRole of (turn === 'w' ? ['Q','R','B','N'] : ['q','r','b','n'])) {
+            moves.push({ from: sq, to: nr*8+c, promo: prRole });
+          }
+        } else {
+          moves.push({ from: sq, to: nr*8+c, promo: '' });
+        }
+        const nr2 = r + 2*dir;
+        if (r===sr && !board[nr2*8+c]) moves.push({ from: sq, to: nr2*8+c, promo: '' });
+      }
+      for (const dc of [-1, 1]) {
+        const nc = c + dc;
+        if (nr>=0 && nr<8 && nc>=0 && nc<8) {
+          const dst = nr*8+nc;
+          if (sameSide(board[dst], enemy) || dst === epSq) {
+            if (nr === pr) {
+              for (const prRole of (turn === 'w' ? ['Q','R','B','N'] : ['q','r','b','n'])) {
+                moves.push({ from: sq, to: dst, promo: prRole });
+              }
+            } else {
+              moves.push({ from: sq, to: dst, promo: '' });
+            }
+          }
+        }
+      }
+    } else if (t === 'N') {
+      for (const [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+        const nr = r+dr, nc = c+dc;
+        if (nr>=0 && nr<8 && nc>=0 && nc<8 && !sameSide(board[nr*8+nc], turn)) moves.push({ from: sq, to: nr*8+nc, promo: '' });
+      }
+    } else if (t === 'K') {
+      for (let dr=-1; dr<=1; dr++) for (let dc=-1; dc<=1; dc++) {
+        if (!dr && !dc) continue;
+        const nr = r+dr, nc = c+dc;
+        if (nr>=0 && nr<8 && nc>=0 && nc<8 && !sameSide(board[nr*8+nc], turn)) moves.push({ from: sq, to: nr*8+nc, promo: '' });
+      }
+      if (turn === 'w' && sq === 60 && !inCheck('w')) {
+        if (castling.K && !board[61] && !board[62] && !isAttacked(61,'b') && !isAttacked(62,'b')) moves.push({ from:60, to:62, promo:'' });
+        if (castling.Q && !board[59] && !board[58] && !board[57] && !isAttacked(59,'b') && !isAttacked(58,'b')) moves.push({ from:60, to:58, promo:'' });
+      } else if (turn === 'b' && sq === 4 && !inCheck('b')) {
+        if (castling.k && !board[5] && !board[6] && !isAttacked(5,'w') && !isAttacked(6,'w')) moves.push({ from:4, to:6, promo:'' });
+        if (castling.q && !board[3] && !board[2] && !board[1] && !isAttacked(3,'w') && !isAttacked(2,'w')) moves.push({ from:4, to:2, promo:'' });
+      }
+    } else {
+      const dirs = t==='B' ? [[-1,-1],[-1,1],[1,-1],[1,1]] :
+                   t==='R' ? [[-1,0],[1,0],[0,-1],[0,1]] :
+                               [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]];
+      for (const [dr,dc] of dirs) {
+        let nr = r+dr, nc = c+dc;
+        while (nr>=0 && nr<8 && nc>=0 && nc<8) {
+          const dst = nr*8+nc;
+          const occ = board[dst];
+          if (sameSide(occ, turn)) break;
+          moves.push({ from: sq, to: dst, promo: '' });
+          if (occ) break;
+          nr+=dr; nc+=dc;
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+function applyMove(m) {
+  const p = board[m.from];
+  board[m.to] = m.promo || p;
+  board[m.from] = '';
+  if (p.toUpperCase() === 'P' && m.to === epSq) board[turn === 'w' ? m.to + 8 : m.to - 8] = '';
+  epSq = (p.toUpperCase() === 'P' && Math.abs(m.to - m.from) === 16) ? (m.from + m.to) / 2 : -1;
+  if (p === 'K') {
+    if (m.from === 60 && m.to === 62) { board[61] = 'R'; board[63] = ''; }
+    if (m.from === 60 && m.to === 58) { board[59] = 'R'; board[56] = ''; }
+    castling.K = castling.Q = false;
+  }
+  if (p === 'k') {
+    if (m.from === 4 && m.to === 6) { board[5] = 'r'; board[7] = ''; }
+    if (m.from === 4 && m.to === 2) { board[3] = 'r'; board[0] = ''; }
+    castling.k = castling.q = false;
+  }
+  if (m.from === 63 || m.to === 63) castling.K = false;
+  if (m.from === 56 || m.to === 56) castling.Q = false;
+  if (m.from === 7  || m.to === 7)  castling.k = false;
+  if (m.from === 0  || m.to === 0)  castling.q = false;
+  turn = turn === 'w' ? 'b' : 'w';
+}
+
+function genLegalMoves() {
+  const pseudo = genPseudoMoves();
+  const legal = [];
+  const side = turn;
+  const snap = clonePos();
+  for (const m of pseudo) {
+    applyMove(m);
+    if (!inCheck(side)) legal.push(m);
+    loadPos(snap);
+  }
+  legal.sort((a, b) => (board[b.to] ? 10 : 0) - (board[a.to] ? 10 : 0));
+  return legal;
+}
+
+function evalBoard() {
+  let score = 0;
+  for (let sq = 0; sq < 64; sq++) {
+    const p = board[sq];
+    if (!p) continue;
+    score += VAL[p];
+    const r = Math.floor(sq / 8), c = sq % 8;
+    const centerBonus = (3.5 - Math.abs(r - 3.5)) + (3.5 - Math.abs(c - 3.5));
+    score += isWhite(p) ? centerBonus * 4 : -centerBonus * 4;
+  }
+  return turn === 'w' ? score : -score;
+}
+
+function alphaBeta(depth, alpha, beta, ply) {
+  if (depth === 0) return evalBoard();
+  const moves = genLegalMoves();
+  if (moves.length === 0) return inCheck(turn) ? (-100000 + ply) : 0;
+  let best = -200000;
+  const snap = clonePos();
+  for (const m of moves) {
+    applyMove(m);
+    const sc = -alphaBeta(depth - 1, -beta, -alpha, ply + 1);
+    loadPos(snap);
+    if (sc > best) best = sc;
+    if (sc > alpha) alpha = sc;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+
+function searchMoves(depth, blunderChance = 0) {
+  const safeDepth = Math.max(1, Math.min(depth || 2, 3));
+  const moves = genLegalMoves();
+  if (!moves.length) return null;
+  if (blunderChance > 0 && Math.random() < blunderChance && moves.length > 1) {
+    const pick = moves[Math.floor(Math.random() * moves.length)];
+    return { best: pick, score: 0, all: [{ move: pick, score: 0 }] };
+  }
+  let best = moves[0], bestScore = -200000, alpha = -200000, beta = 200000;
+  const all = [];
+  const snap = clonePos();
+  for (const m of moves) {
+    applyMove(m);
+    const sc = -alphaBeta(safeDepth - 1, -beta, -alpha, 1);
+    loadPos(snap);
+    all.push({ move: m, score: sc });
+    if (sc > bestScore) { bestScore = sc; best = m; }
+    if (sc > alpha) alpha = sc;
+  }
+  all.sort((a, b) => b.score - a.score);
+  return { best, score: bestScore, all };
+}
+
+function formatSAN(m) {
+  const p = board[m.from];
+  const cap = board[m.to] || (p.toUpperCase() === 'P' && m.to === epSq);
+  const pSym = p.toUpperCase() === 'P' ? '' : p.toUpperCase();
+  const pre = (p.toUpperCase() === 'P' && cap) ? sqName(m.from)[0] : pSym;
+  let san = `${pre}${cap ? 'x' : ''}${sqName(m.to)}`;
+  if (p === 'K' && m.from === 60 && m.to === 62) san = 'O-O';
+  if (p === 'K' && m.from === 60 && m.to === 58) san = 'O-O-O';
+  if (p === 'k' && m.from === 4 && m.to === 6) san = 'O-O';
+  if (p === 'k' && m.from === 4 && m.to === 2) san = 'O-O-O';
+  if (m.promo) san += `=${m.promo.toUpperCase()}`;
+  return san;
+}
+
+function classifyMoveRank(m, preSearch, seqBefore, wasSacrificeOrSharp, moveCountAtTime) {
+  const uciStr = sqName(m.from) + sqName(m.to) + (m.promo ? m.promo.toLowerCase() : "");
+  const seqAfter = seqBefore ? `${seqBefore} ${uciStr}` : uciStr;
+  if (FAMOUS_OPENING_SEQUENCES.has(seqAfter) && moveCountAtTime <= 10) {
+    return RANK_BY_LABEL["Played before"];
+  }
+  const match = preSearch.all.find(x => x.move.from === m.from && x.move.to === m.to && (!m.promo || x.move.promo === m.promo));
+  const bestSc = preSearch.score;
+  const playedSc = match ? match.score : bestSc;
+  const loss = bestSc - playedSc;
+
+  if (loss <= 0 && wasSacrificeOrSharp && preSearch.all.length > 4) {
+    return RANK_BY_LABEL["Spectacular"];
+  }
+  if (loss <= 8) return RANK_BY_LABEL["Genius"];
+  if (loss <= 20) return RANK_BY_LABEL["Excellent"];
+  if (loss <= 40) return RANK_BY_LABEL["Very Good"];
+  if (loss <= 65) return RANK_BY_LABEL["Great"];
+  if (loss <= 95) return RANK_BY_LABEL["Good"];
+  if (loss <= 130) return RANK_BY_LABEL["Mid"];
+  if (loss <= 190) return RANK_BY_LABEL["Miss"];
+  if (loss <= 290) return RANK_BY_LABEL["Mistake"];
+  if (loss <= 450) return RANK_BY_LABEL["Bad"];
+  return RANK_BY_LABEL["Blunder"];
+}
+
+function evaluateCurrentMove(m, snapBefore, seqBefore, moveCountAtTime) {
+  const cur = clonePos();
+  loadPos(snapBefore);
+  const pre = searchMoves(2, 0);
+  const isCapture = board[m.to] !== '';
+  const isSpec = isCapture && VAL[board[m.to].toUpperCase()] >= 300;
+  const rank = classifyMoveRank(m, pre, seqBefore, isSpec, moveCountAtTime);
+  const bestMove = pre.best;
+  loadPos(cur);
+  return { rank, bestMove };
+}
+
+function commitMove(m) {
+  const snapBefore = clonePos();
+  const san = formatSAN(m);
+  const uci = sqName(m.from) + sqName(m.to) + (m.promo ? m.promo.toLowerCase() : "");
+  const sideMoved = turn;
+  const seqBefore = moveHistory.map(x => x.uci).join(' ');
+  const moveNum = moveHistory.length + 1;
+  const ratingObj = evaluateCurrentMove(m, snapBefore, seqBefore, moveNum);
+
+  applyMove(m);
+  lastMove = m;
+  selectedSq = -1;
+  legalCache = [];
+  moveHistory.push({ san, uci, move: m, side: sideMoved, snapBefore });
+  moveRatings.push(ratingObj);
+
+  document.getElementById('inspMoveTitle').textContent = `Move ${moveNum}: ${san}`;
+  document.getElementById('inspRankBadge').innerHTML = renderRankBadgeHTML(ratingObj.rank);
+  document.getElementById('inspComment').textContent = `[${selectedCoach.name}] Mark: ${ratingObj.rank.label} on ${san}.`;
+
+  renderMovesTable();
+  renderBoard();
+  checkEndOrTurn();
+}
+
+function checkEndOrTurn() {
+  const moves = genLegalMoves();
+  if (!moves.length) {
+    clearBotTimer();
+    gameFinished = true;
+    updateStatusPill(inCheck(turn) ? "Checkmate!" : "Draw");
+    beginInspection();
+    return;
+  }
+  updateStatusPill();
+  if (!gameFinished && !inspectionActive && turn !== playerSide) {
+    scheduleBotMove();
+  }
+}
+
+function botMove() {
+  if (gameFinished || inspectionActive || pendingPromoMoves || turn === playerSide) return;
+  const res = searchMoves(currentOpponent.depth || 2, currentOpponent.blunder || 0);
+  if (res && res.best) commitMove(res.best);
+}
+
+function onSquareClick(sq) {
+  if (inspectionActive || gameFinished || pendingPromoMoves || turn !== playerSide) return;
+  const legal = genLegalMoves();
+  const matching = legal.filter(m => m.from === selectedSq && m.to === sq);
+  if (matching.length > 0) {
+    if (matching.some(m => m.promo)) {
+      openPromoModal(matching, playerSide);
+      return;
+    }
+    commitMove(matching[0]);
+    return;
+  }
+  if (sameSide(board[sq], playerSide)) {
+    selectedSq = sq;
+    legalCache = legal;
+  } else {
+    selectedSq = -1;
+    legalCache = [];
+  }
+  renderBoard();
+}
+
+function runFullInspection() {
+  clearBotTimer();
+  showWorkspace();
+  if (!moveHistory.length) {
+    document.getElementById('inspComment').textContent = "Play at least one move first so there is a game to inspect!";
+    return;
+  }
+  moveRatings = [];
+  const tempPos = clonePos();
+  for (let i = 0; i < moveHistory.length; i++) {
+    const item = moveHistory[i];
+    const seqBefore = moveHistory.slice(0, i).map(x => x.uci).join(' ');
+    const rObj = evaluateCurrentMove(item.move, item.snapBefore, seqBefore, i + 1);
+    moveRatings.push(rObj);
+  }
+  loadPos(tempPos);
+  inspectionActive = true;
+  document.getElementById('evalBar').style.display = 'flex';
+  inspectionIndex = moveHistory.length - 1;
+  renderInspectionStep();
+  renderMovesTable();
+}
+
+function beginInspection() {
+  setTopNav('nav-inspect');
+  runFullInspection();
+}
+
+function stepInspection(delta) {
+  if (!inspectionActive) {
+    runFullInspection();
+    return;
+  }
+  if (!moveHistory.length) return;
+  inspectionIndex = Math.max(-1, Math.min(moveHistory.length - 1, inspectionIndex + delta));
+  renderInspectionStep();
+  renderMovesTable();
+}
+
+function renderInspectionStep() {
+  if (!inspectionActive || !moveHistory.length) return;
+  if (inspectionIndex < 0) {
+    loadPos(moveHistory[0].snapBefore);
+    document.getElementById('arrowSvg').innerHTML = '';
+    document.getElementById('inspMoveTitle').textContent = "Move 0 — Starting Position";
+    document.getElementById('inspRankBadge').innerHTML = "";
+    document.getElementById('inspComment').textContent = `${selectedCoach.name}: "${selectedCoach.voice}"`;
+    renderBoard();
+    return;
+  }
+  const item = moveHistory[inspectionIndex];
+  const rObj = moveRatings[inspectionIndex];
+  loadPos(item.snapBefore);
+  applyMove(item.move);
+  lastMove = item.move;
+  renderBoard();
+
+  const whiteEval = evalBoard() * (turn === 'w' ? 1 : -1);
+  const pct = Math.max(4, Math.min(96, 50 + (whiteEval / 900) * 46));
+  document.getElementById('evalWhite').style.height = pct + '%';
+
+  document.getElementById('inspMoveTitle').textContent = `Move ${inspectionIndex + 1}: ${item.san}`;
+  document.getElementById('inspRankBadge').innerHTML = renderRankBadgeHTML(rObj.rank);
+
+  const altText = rObj.bestMove && (rObj.bestMove.from !== item.move.from || rObj.bestMove.to !== item.move.to)
+    ? ` Engine line alternative: ${sqName(rObj.bestMove.from)}→${sqName(rObj.bestMove.to)}.`
+    : "";
+
+  document.getElementById('inspComment').textContent =
+    `[${selectedCoach.name}] Mark: ${rObj.rank.label} after ${item.san}.${altText}`;
+
+  if (rObj.bestMove) drawArrow(rObj.bestMove.from, rObj.bestMove.to);
+}
+
+function drawArrow(fromSq, toSq) {
+  const svg = document.getElementById('arrowSvg');
+  svg.innerHTML = '';
+  const flip = playerSide === 'b';
+  const f = flip ? 63 - fromSq : fromSq;
+  const t = flip ? 63 - toSq : toSq;
+  const x1 = (f % 8)*100 + 50, y1 = Math.floor(f / 8)*100 + 50;
+  const x2 = (t % 8)*100 + 50, y2 = Math.floor(t / 8)*100 + 50;
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  const hl = 32;
+  svg.innerHTML = `
+    <line x1="${x1}" y1="${y1}" x2="${x2 - Math.cos(ang)*16}" y2="${y2 - Math.sin(ang)*16}" stroke="rgba(245,158,11,0.88)" stroke-width="16" stroke-linecap="round"/>
+    <polygon points="${x2},${y2} ${x2 - hl*Math.cos(ang-0.5)},${y2 - hl*Math.sin(ang-0.5)} ${x2 - hl*Math.cos(ang+0.5)},${y2 - hl*Math.sin(ang+0.5)}" fill="rgba(245,158,11,0.88)"/>
+  `;
+}
+
+function renderMovesTable() {
+  const tbl = document.getElementById('movesTable');
+  tbl.innerHTML = '';
+  for (let i = 0; i < moveHistory.length; i += 2) {
+    const row = document.createElement('div');
+    row.className = 'move-row';
+    const num = document.createElement('div');
+    num.style.color = '#777';
+    num.textContent = `${i/2 + 1}.`;
+    row.appendChild(num);
+
+    for (let k = 0; k < 2; k++) {
+      const idx = i + k;
+      const cell = document.createElement('div');
+      if (moveHistory[idx]) {
+        cell.className = 'm-clickable' + (inspectionActive && inspectionIndex === idx ? ' m-active' : '');
+        const rObj = moveRatings[idx];
+        const imgHtml = rObj ? `<img class="m-mini-img" src="${getMoveMarkImageDataUri(rObj.rank)}" alt="${rObj.rank.label}">` : '';
+        cell.innerHTML = `${imgHtml}<span>${moveHistory[idx].san}</span>`;
+        cell.addEventListener('click', () => {
+          if (!inspectionActive) runFullInspection();
+          inspectionIndex = idx;
+          renderInspectionStep();
+          renderMovesTable();
+        });
+      }
+      row.appendChild(cell);
+    }
+    tbl.appendChild(row);
+  }
+  tbl.scrollTop = tbl.scrollHeight;
+}
+
+function renderBoard() {
+  const el = document.getElementById('board');
+  el.innerHTML = '';
+  const flip = playerSide === 'b';
+  const activeIdx = inspectionActive && inspectionIndex >= 0
+    ? inspectionIndex
+    : (moveHistory.length > 0 ? moveHistory.length - 1 : -1);
+  const activeItem = activeIdx >= 0 ? moveHistory[activeIdx] : null;
+  const activeRankObj = activeIdx >= 0 ? moveRatings[activeIdx] : null;
+
+  for (let i = 0; i < 64; i++) {
+    const sq = flip ? 63 - i : i;
+    const r = Math.floor(sq / 8), c = sq % 8;
+    const div = document.createElement('div');
+    div.className = 'sq ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+    if (sq === selectedSq) div.classList.add('selected');
+    if (lastMove && (sq === lastMove.from || sq === lastMove.to)) div.classList.add('last-move');
+    const hit = legalCache.find(m => m.from === selectedSq && m.to === sq);
+    if (hit) div.classList.add(board[sq] ? 'legal-cap' : 'legal-dot');
+    const p = board[sq];
+    let inner = p ? getPieceSVG(p) : '';
+    if (activeItem && activeRankObj && activeItem.move.to === sq) {
+      const badgeSrc = getMoveMarkImageDataUri(activeRankObj.rank);
+      inner += `<img class="sq-mark-img" src="${badgeSrc}" alt="${activeRankObj.rank.label}" title="${activeRankObj.rank.label}">`;
+    }
+    div.innerHTML = inner;
+    div.addEventListener('click', () => onSquareClick(sq));
+    el.appendChild(div);
+  }
+}
+
+function updateStatusPill(override) {
+  const pill = document.getElementById('statusPill');
+  if (override) { pill.textContent = override; return; }
+  pill.textContent = (turn === playerSide ? "Your Turn" : `${currentOpponent.name} Thinking...`) + (inCheck(turn) ? " • Check" : "");
+}
+
+function bindAllButtons() {
+  document.getElementById('brandLogo').addEventListener('click', showHome);
+  document.getElementById('nav-home').addEventListener('click', showHome);
+  document.getElementById('nav-online').addEventListener('click', startOnlineSearch);
+  document.getElementById('nav-play-coach').addEventListener('click', startPlayWithCoach);
+  document.getElementById('nav-bots').addEventListener('click', openBotModal);
+  document.getElementById('nav-inspect').addEventListener('click', beginInspection);
+
+  document.getElementById('btnFindOnline').addEventListener('click', startOnlineSearch);
+  document.getElementById('btnPlayWithCoach').addEventListener('click', startPlayWithCoach);
+  document.getElementById('btnBoardPlayCoach').addEventListener('click', startPlayWithCoach);
+  document.getElementById('btnStartCoachGame').addEventListener('click', () => startGameVsBot(BOT_TIERS[7].bots[0]));
+  document.getElementById('btnOpenBotsLobby').addEventListener('click', openBotModal);
+  document.getElementById('btnCloseBots').addEventListener('click', closeBotModal);
+
+  document.getElementById('btnNewWhite').addEventListener('click', () => newBoard('w'));
+  document.getElementById('btnNewBlack').addEventListener('click', () => newBoard('b'));
+  document.getElementById('btnInspectNow').addEventListener('click', beginInspection);
+
+  document.getElementById('btnPrevMove').addEventListener('click', () => stepInspection(-1));
+  document.getElementById('btnNextMove').addEventListener('click', () => stepInspection(1));
+  document.getElementById('btnAnalyzeAll').addEventListener('click', runFullInspection);
+}
+
+initMarkLegend();
+initCoachesUI();
+initBotsUI();
+bindAllButtons();
+</script>
+</body>
+</html>
